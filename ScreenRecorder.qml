@@ -1,0 +1,251 @@
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+import qs.Common
+import qs.Modules.Plugins
+import qs.Services
+import qs.Widgets
+
+PluginComponent {
+    id: root
+    layerNamespacePlugin: "screen-recorder"
+    readonly property string scriptPath: Quickshell.env("HOME") + "/.config/DankMaterialShell/plugins/ScreenRecorder/record.sh"
+    readonly property string homeDir: Quickshell.env("HOME")
+    property bool recordingActive: false
+    property bool showSettings: false
+    property int langIndex: pluginData.langIndex !== undefined ? pluginData.langIndex : 0
+    property bool hideCursor: pluginData.hideCursor || false
+    property bool recordAudio: pluginData.recordAudio || false
+    property int codecIndex: pluginData.codecIndex !== undefined ? pluginData.codecIndex : 0
+    property int framerateIndex: pluginData.framerateIndex !== undefined ? pluginData.framerateIndex : 0
+    property string customFps: pluginData.customFps || "60"
+    property int qualityIndex: pluginData.qualityIndex !== undefined ? pluginData.qualityIndex : 1
+    property int resolutionIndex: pluginData.resolutionIndex !== undefined ? pluginData.resolutionIndex : 0
+    property string customRes: pluginData.customRes || "1920x1080"
+    property int formatIndex: pluginData.formatIndex !== undefined ? pluginData.formatIndex : 0
+    property int savePathIndex: pluginData.savePathIndex !== undefined ? pluginData.savePathIndex : 0
+    property string customPath: pluginData.customPath || ""
+    property bool zenityRunning: false
+    property string pendingZenityType: ""
+    Timer { id: zenityTimer; interval: 300; onTriggered: root.execZenity() }
+
+    readonly property var codecs: ["libx264", "h264_vaapi", "libx265"]
+    readonly property var codecDesc_zh: ["CPU\u7f16\u7801\u00b7\u901a\u7528", "Intel\u786c\u7f16\u00b7\u4f4eCPU", "H.265\u00b7\u9ad8\u538b\u7f29"]
+    readonly property var codecDesc_en: ["CPU\u00b7Universal", "Intel HW\u00b7Low CPU", "H.265\u00b7High Compress"]
+    readonly property var framerates: ["24", "30", "48", "60", "90", "120", "144", "240"]
+    readonly property var qualities: ["low", "medium", "high"]
+    readonly property var qualityDesc_zh: ["CRF 28\u00b7\u6587\u4ef6\u5c0f", "CRF 23\u00b7\u5747\u8861", "CRF 18\u00b7\u9ad8\u753b\u8d28"]
+    readonly property var qualityDesc_en: ["CRF 28\u00b7Small", "CRF 23\u00b7Balanced", "CRF 18\u00b7High Quality"]
+    readonly property var resolutions: ["native", "3840x2160", "2560x1440", "1920x1080", "1280x720"]
+    readonly property var resolutionLabels_zh: ["\u539f\u59cb", "4K", "2K", "1080p", "720p"]
+    readonly property var resolutionLabels_en: ["Native", "4K", "2K", "1080p", "720p"]
+    readonly property var formats: ["mp4", "mkv", "webm", "gif"]
+    readonly property var savePathDirs: ["Videos", "Desktop", "Documents", "Downloads"]
+    readonly property var savePathLabels: ["~/Videos", "~/Desktop", "~/Documents", "~/Downloads"]
+    readonly property bool isZh: root.langIndex === 0
+    readonly property var t: ({
+        "zh": { "title": "\u5f55\u5c4f", "settings": "\u8bbe\u7f6e", "back": "\u8fd4\u56de", "language": "\u8bed\u8a00", "hideCursor": "\u9690\u85cf\u9f20\u6807", "recordAudio": "\u5f55\u5236\u97f3\u9891", "codec": "\u7f16\u7801\u5668", "framerate": "\u5e27\u7387", "quality": "\u8d28\u91cf", "resolution": "\u5206\u8fa8\u7387", "format": "\u683c\u5f0f", "savePath": "\u4fdd\u5b58\u8def\u5f84", "area": "\u533a\u57df\u5f55\u5236", "screen": "\u5168\u5c4f\u5f55\u5236", "stop": "\u505c\u6b62\u5f55\u5236", "toastArea": "\u9009\u62e9\u5f55\u5236\u533a\u57df...", "toastScreen": "\u5f00\u59cb\u5f55\u5236", "toastStop": "\u5f55\u5236\u5df2\u505c\u6b62", "zh": "\u4e2d\u6587", "en": "English", "fpsTitle": "\u81ea\u5b9a\u4e49\u5e27\u7387", "fpsHint": "\u8f93\u5165\u5e27\u7387 (1-360)", "resTitle": "\u81ea\u5b9a\u4e49\u5206\u8fa8\u7387", "resHint": "\u5982 1920x1080", "pathTitle": "\u9009\u62e9\u4fdd\u5b58\u76ee\u5f55" },
+        "en": { "title": "Recorder", "settings": "Settings", "back": "Back", "language": "Language", "hideCursor": "Hide Cursor", "recordAudio": "Record Audio", "codec": "Codec", "framerate": "Framerate", "quality": "Quality", "resolution": "Resolution", "format": "Format", "savePath": "Save Path", "area": "Record Area", "screen": "Record Screen", "stop": "Stop Recording", "toastArea": "Select area...", "toastScreen": "Recording started", "toastStop": "Recording stopped", "zh": "\u4e2d\u6587", "en": "English", "fpsTitle": "Custom Framerate", "fpsHint": "Enter FPS (1-360)", "resTitle": "Custom Resolution", "resHint": "e.g. 1920x1080", "pathTitle": "Select Save Directory" }
+    })[root.isZh ? "zh" : "en"]
+
+    Timer { interval: 1500; running: true; repeat: true; triggeredOnStart: true
+        onTriggered: { Proc.runCommand("recCheck", ["pgrep", "-x", "wf-recorder"], (output, exitCode) => { root.recordingActive = (exitCode === 0); }); }
+    }
+    function save(key, value) { if (root.pluginService) root.pluginService.savePluginData(root.pluginId, key, value); }
+    function stopRecording() { Quickshell.execDetached(["bash", root.scriptPath, "stop"]); ToastService.showInfo(root.t.toastStop); }
+    pillClickAction: root.recordingActive ? function() { root.stopRecording(); } : null
+    function getEffectiveFps() { return (framerateIndex === -1) ? customFps : framerates[framerateIndex]; }
+    function getEffectiveRes() { return (resolutionIndex === -1) ? customRes : resolutions[resolutionIndex]; }
+    function getEffectivePath() { return (savePathIndex === -1) ? customPath : (homeDir + "/" + savePathDirs[savePathIndex]); }
+    function openZenityFps() { if (root.zenityRunning) return; root.zenityRunning = true; root.pendingZenityType = "fps"; zenityTimer.start(); }
+    function openZenityRes() { if (root.zenityRunning) return; root.zenityRunning = true; root.pendingZenityType = "res"; zenityTimer.start(); }
+    function openZenityPath() { if (root.zenityRunning) return; root.zenityRunning = true; root.pendingZenityType = "path"; zenityTimer.start(); }
+    function execZenity() {
+        var type = root.pendingZenityType;
+        if (type === "fps") { Proc.runCommand("zenFps", ["zenity", "--entry", "--title", root.t.fpsTitle, "--text", root.t.fpsHint, "--entry-text", root.customFps], function(out, ec) { root.zenityRunning = false; if (ec === 0 && out.trim()) { root.customFps = out.trim(); root.framerateIndex = -1; root.save("customFps", root.customFps); root.save("framerateIndex", -1); } }); }
+        else if (type === "res") { Proc.runCommand("zenRes", ["zenity", "--entry", "--title", root.t.resTitle, "--text", root.t.resHint, "--entry-text", root.customRes], function(out, ec) { root.zenityRunning = false; if (ec === 0 && out.trim()) { root.customRes = out.trim(); root.resolutionIndex = -1; root.save("customRes", root.customRes); root.save("resolutionIndex", -1); } }); }
+        else if (type === "path") { var sd = root.customPath || (root.homeDir + "/Videos"); Proc.runCommand("zenPath", ["zenity", "--file-selection", "--directory", "--title", root.t.pathTitle, "--filename=" + sd + "/"], function(out, ec) { root.zenityRunning = false; if (ec === 0 && out.trim()) { root.customPath = out.trim().replace(/\/$/, ""); root.savePathIndex = -1; root.save("customPath", root.customPath); root.save("savePathIndex", -1); } }); }
+    }
+    function startRecording(mode) { Quickshell.execDetached(["bash", root.scriptPath, mode, root.hideCursor ? "1" : "0", root.codecs[root.codecIndex], root.getEffectiveFps(), root.qualities[root.qualityIndex], root.recordAudio ? "1" : "0", root.formats[root.formatIndex], root.getEffectiveRes(), root.getEffectivePath()]); ToastService.showInfo(mode === "record-area" ? root.t.toastArea : root.t.toastScreen); }
+    function fpsLabel() { return (framerateIndex === -1) ? (customFps + " fps \u270e") : (framerates[framerateIndex] + " fps"); }
+    function resLabel() { if (resolutionIndex === -1) return customRes + " \u270e"; return isZh ? resolutionLabels_zh[resolutionIndex] : resolutionLabels_en[resolutionIndex]; }
+    function pathLabel() { if (savePathIndex === -1) { var p = customPath; if (p.startsWith(homeDir)) p = "~" + p.slice(homeDir.length); return p + " \u270e"; } return savePathLabels[savePathIndex]; }
+    function fullStatusLabel() { if (savePathIndex === -1) { var p = customPath; if (p.startsWith(homeDir)) p = "~" + p.slice(homeDir.length); return p; } return homeDir + "/" + savePathDirs[savePathIndex]; }
+
+    horizontalBarPill: Component { Item { implicitWidth: root.iconSize; implicitHeight: root.iconSize
+        DankIcon { anchors.centerIn: parent; name: "screen_record"; size: root.iconSize; color: root.recordingActive ? Theme.error : Theme.widgetIconColor }
+        Rectangle { width: 6; height: 6; radius: 3; color: Theme.error; anchors.right: parent.right; anchors.top: parent.top; anchors.rightMargin: -1; anchors.topMargin: -1; visible: root.recordingActive }
+    }}
+    verticalBarPill: Component { DankIcon { name: "screen_record"; size: root.iconSize; color: root.recordingActive ? Theme.error : Theme.widgetIconColor; anchors.horizontalCenter: parent.horizontalCenter } }
+
+    popoutContent: Component { Item { id: popoutRoot; implicitHeight: popoutColumn.implicitHeight
+        PopoutComponent { id: popoutColumn; width: parent.width; headerText: root.showSettings ? root.t.settings : root.t.title
+
+        Item { width: parent.width; implicitHeight: (root.showSettings ? settingsCol : mainCol).implicitHeight + Theme.spacingXS
+
+        Column { id: mainCol; width: parent.width; spacing: 1; visible: !root.showSettings
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: mSet.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "settings"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.settings; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                MouseArea { id: mSet; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.showSettings = true }
+            }
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: mArea.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "crop_free"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.area; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                MouseArea { id: mArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutColumn.closePopout(); root.startRecording("record-area"); } }
+            }
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: mScr.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "desktop_windows"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.screen; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                MouseArea { id: mScr; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutColumn.closePopout(); root.startRecording("record-screen"); } }
+            }
+            StyledRect { width: parent.width; height: root.recordingActive ? 32 : 0; visible: root.recordingActive; radius: Theme.cornerRadius; color: mStop.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "stop"; size: 16; color: Theme.error }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.stop; font.pixelSize: Theme.fontSizeSmall; color: Theme.error; font.weight: Font.Bold } }
+                MouseArea { id: mStop; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutColumn.closePopout(); root.stopRecording(); } }
+            }
+        }
+
+        Column { id: settingsCol; width: parent.width; spacing: 1; visible: root.showSettings
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sBack.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "arrow_back"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.back; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                MouseArea { id: sBack; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.showSettings = false }
+            }
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sLang.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "language"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.language; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                StyledText { anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; text: root.isZh ? root.t.zh : root.t.en; font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold }
+                MouseArea { id: sLang; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.langIndex = (root.langIndex + 1) % 2; root.save("langIndex", root.langIndex); } }
+            }
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sHide.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: root.hideCursor ? "visibility_off" : "visibility"; size: 16; color: root.hideCursor ? Theme.primary : Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.hideCursor; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                Rectangle { width: 32; height: 18; radius: 9; anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; color: root.hideCursor ? Theme.primary : Theme.outlineVariant
+                    Rectangle { width: 14; height: 14; radius: 7; color: Theme.surface; anchors.verticalCenter: parent.verticalCenter; x: root.hideCursor ? parent.width - width - 2 : 2; Behavior on x { NumberAnimation { duration: 150 } } }
+                }
+                MouseArea { id: sHide; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.hideCursor = !root.hideCursor; root.save("hideCursor", root.hideCursor); } }
+            }
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sAudio.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: root.recordAudio ? "mic" : "mic_off"; size: 16; color: root.recordAudio ? Theme.primary : Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.recordAudio; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                Rectangle { width: 32; height: 18; radius: 9; anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; color: root.recordAudio ? Theme.primary : Theme.outlineVariant
+                    Rectangle { width: 14; height: 14; radius: 7; color: Theme.surface; anchors.verticalCenter: parent.verticalCenter; x: root.recordAudio ? parent.width - width - 2 : 2; Behavior on x { NumberAnimation { duration: 150 } } }
+                }
+                MouseArea { id: sAudio; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.recordAudio = !root.recordAudio; root.save("recordAudio", root.recordAudio); } }
+            }
+            StyledRect { width: parent.width; height: 40; radius: Theme.cornerRadius; color: sCodec.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Column { anchors.left: parent.left; anchors.leftMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                    StyledText { text: root.t.codec; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText }
+                    StyledText { text: root.isZh ? root.codecDesc_zh[root.codecIndex] : root.codecDesc_en[root.codecIndex]; font.pixelSize: Theme.fontSizeSmall - 1; color: Theme.surfaceVariantText; opacity: 0.7 }
+                }
+                StyledText { anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; text: root.codecs[root.codecIndex]; font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold }
+                MouseArea { id: sCodec; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.codecIndex = (root.codecIndex + 1) % root.codecs.length; root.save("codecIndex", root.codecIndex); } }
+            }
+            // ── Framerate ── bg MouseArea FIRST (z-bottom), then interactive elements on top
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sFpsBg.containsMouse ? Theme.surfaceContainerHighest : "transparent"; clip: true
+                MouseArea { id: sFpsBg; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                Row { anchors.left: parent.left; anchors.leftMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "videocam"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.framerate; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText }
+                }
+                Item { id: editFps; anchors.left: parent.horizontalCenter; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
+                    Rectangle { anchors.fill: parent; radius: 4; color: editFpsMa.pressed ? Theme.surfacePressed : (editFpsMa.containsMouse ? Theme.surfaceContainerHighest : "transparent") }
+                    DankIcon { anchors.centerIn: parent; name: "edit"; size: 14; color: (root.framerateIndex === -1) ? Theme.primary : Theme.surfaceVariantText }
+                    MouseArea { id: editFpsMa; anchors.fill: parent; anchors.margins: -2; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openZenityFps() }
+                }
+                StyledText { anchors.left: editFps.right; anchors.leftMargin: 4; anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: root.fpsLabel(); font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold; maximumLineCount: 1; elide: Text.ElideRight
+                    MouseArea { anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.framerateIndex = (root.framerateIndex + 1) % root.framerates.length; root.save("framerateIndex", root.framerateIndex); } }
+                }
+            }
+            // ── Quality ──
+            StyledRect { width: parent.width; height: 40; radius: Theme.cornerRadius; color: sQual.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Column { anchors.left: parent.left; anchors.leftMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                    StyledText { text: root.t.quality; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText }
+                    StyledText { text: root.isZh ? root.qualityDesc_zh[root.qualityIndex] : root.qualityDesc_en[root.qualityIndex]; font.pixelSize: Theme.fontSizeSmall - 1; color: Theme.surfaceVariantText; opacity: 0.7 }
+                }
+                StyledText { anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; text: root.qualities[root.qualityIndex].charAt(0).toUpperCase() + root.qualities[root.qualityIndex].slice(1); font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold }
+                MouseArea { id: sQual; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.qualityIndex = (root.qualityIndex + 1) % root.qualities.length; root.save("qualityIndex", root.qualityIndex); } }
+            }
+            // ── Resolution ── bg MouseArea FIRST
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sResBg.containsMouse ? Theme.surfaceContainerHighest : "transparent"; clip: true
+                MouseArea { id: sResBg; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                Row { anchors.left: parent.left; anchors.leftMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "aspect_ratio"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.resolution; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText }
+                }
+                Item { id: editRes; anchors.left: parent.horizontalCenter; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
+                    Rectangle { anchors.fill: parent; radius: 4; color: editResMa.pressed ? Theme.surfacePressed : (editResMa.containsMouse ? Theme.surfaceContainerHighest : "transparent") }
+                    DankIcon { anchors.centerIn: parent; name: "edit"; size: 14; color: (root.resolutionIndex === -1) ? Theme.primary : Theme.surfaceVariantText }
+                    MouseArea { id: editResMa; anchors.fill: parent; anchors.margins: -2; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openZenityRes() }
+                }
+                StyledText { anchors.left: editRes.right; anchors.leftMargin: 4; anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: root.resLabel(); font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold; maximumLineCount: 1; elide: Text.ElideRight
+                    MouseArea { anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.resolutionIndex = (root.resolutionIndex + 1) % root.resolutions.length; root.save("resolutionIndex", root.resolutionIndex); } }
+                }
+            }
+            // ── Format ──
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sFmt.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "video_file"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.format; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
+                StyledText { anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; text: "." + root.formats[root.formatIndex]; font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold }
+                MouseArea { id: sFmt; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.formatIndex = (root.formatIndex + 1) % root.formats.length; root.save("formatIndex", root.formatIndex); } }
+            }
+            // ── Save Path ── bg MouseArea FIRST, with tooltip on hover
+            StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: sPathBg.containsMouse ? Theme.surfaceContainerHighest : "transparent"; clip: true
+                MouseArea { id: sPathBg; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                Row { anchors.left: parent.left; anchors.leftMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; spacing: Theme.spacingXS
+                    DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 16; color: Theme.surfaceText }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.savePath; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText }
+                }
+                Item { id: editPath; anchors.left: parent.horizontalCenter; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24
+                    Rectangle { anchors.fill: parent; radius: 4; color: editPathMa.pressed ? Theme.surfacePressed : (editPathMa.containsMouse ? Theme.surfaceContainerHighest : "transparent") }
+                    DankIcon { anchors.centerIn: parent; name: "edit"; size: 14; color: (root.savePathIndex === -1) ? Theme.primary : Theme.surfaceVariantText }
+                    MouseArea { id: editPathMa; anchors.fill: parent; anchors.margins: -2; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openZenityPath() }
+                }
+                Item { anchors.left: editPath.right; anchors.leftMargin: 4; anchors.right: parent.right; anchors.rightMargin: Theme.spacingXS; anchors.verticalCenter: parent.verticalCenter; height: 32; clip: true
+                    StyledText { id: pathValueText; anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: root.pathLabel(); font.pixelSize: Theme.fontSizeSmall; color: Theme.primary; font.weight: Font.Bold; maximumLineCount: 1; elide: Text.ElideRight }
+                    MouseArea { id: pathHoverMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: { root.savePathIndex = (root.savePathIndex + 1) % root.savePathDirs.length; root.save("savePathIndex", root.savePathIndex); }
+                        onContainsMouseChanged: {
+                            if (containsMouse && root.savePathIndex === -1) {
+                                pathTooltip.tooltipText = root.fullStatusLabel();
+                                var pos = pathValueText.mapToItem(popoutRoot, 0, 0);
+                                pathTooltip.y = pos.y - 28;
+                                pathTooltip.x = Math.max(4, pos.x + pathValueText.width - 200);
+                                tooltipTimer.restart();
+                            } else {
+                                tooltipTimer.stop();
+                                pathTooltip.showTooltip = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+        }
+
+        // Tooltip as sibling of PopoutComponent - NOT in Column layout
+        Item { id: pathTooltip; property string tooltipText: ""; property bool showTooltip: false; visible: showTooltip; z: 100
+            x: 0; y: 0; width: 220; height: 26
+            Rectangle { anchors.fill: parent; radius: 4
+                color: Theme.surfaceContainerHigh; border.width: 1; border.color: Theme.outlineMedium; clip: true
+                Flickable { anchors.fill: parent; anchors.margins: 4; contentWidth: ttText.implicitWidth; clip: true; boundsMovement: Flickable.StopAtBounds
+                    Text { id: ttText; text: pathTooltip.tooltipText; font.pixelSize: Theme.fontSizeSmall - 1; color: Theme.surfaceText }
+                }
+            }
+        }
+        Timer { id: tooltipTimer; interval: 400; onTriggered: { if (pathHoverMa.containsMouse && root.savePathIndex === -1) pathTooltip.showTooltip = true; } }
+    }}
+    popoutWidth: 260
+    popoutHeight: 400
+}
