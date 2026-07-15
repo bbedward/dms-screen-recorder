@@ -9,7 +9,7 @@ import qs.Widgets
 PluginComponent {
     id: root
     layerNamespacePlugin: "screen-recorder"
-    readonly property string scriptPath: Quickshell.env("HOME") + "/.config/DankMaterialShell/plugins/ScreenRecorder/record.sh"
+    readonly property string scriptPath: Quickshell.env("HOME") + "/.config/DankMaterialShell/plugins/screenRecorderX/record.sh"
     readonly property string homeDir: Quickshell.env("HOME")
     property bool recordingActive: false
     property bool showSettings: false
@@ -78,7 +78,7 @@ PluginComponent {
     }}
     verticalBarPill: Component { DankIcon { name: "screen_record"; size: root.iconSize; color: root.recordingActive ? Theme.error : Theme.widgetIconColor; anchors.horizontalCenter: parent.horizontalCenter } }
 
-    popoutContent: Component { Item { id: popoutRoot; implicitHeight: popoutColumn.implicitHeight
+    popoutContent: Component { Item { id: popoutRoot; implicitHeight: popoutColumn.implicitHeight; property var closePopout: null; property var parentPopout: null
         PopoutComponent { id: popoutColumn; width: parent.width; headerText: root.showSettings ? root.t.settings : root.t.title
 
         Item { width: parent.width; implicitHeight: (root.showSettings ? settingsCol : mainCol).implicitHeight + Theme.spacingXS
@@ -94,19 +94,19 @@ PluginComponent {
                 Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
                     DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "crop_free"; size: 16; color: Theme.surfaceText }
                     StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.area; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
-                MouseArea { id: mArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutColumn.closePopout(); root.startRecording("record-area"); } }
+                MouseArea { id: mArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutRoot.closePopout(); root.startRecording("record-area"); } }
             }
             StyledRect { width: parent.width; height: 32; radius: Theme.cornerRadius; color: mScr.containsMouse ? Theme.surfaceContainerHighest : "transparent"
                 Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
                     DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "desktop_windows"; size: 16; color: Theme.surfaceText }
                     StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.screen; font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText } }
-                MouseArea { id: mScr; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutColumn.closePopout(); root.startRecording("record-screen"); } }
+                MouseArea { id: mScr; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutRoot.closePopout(); root.startRecording("record-screen"); } }
             }
             StyledRect { width: parent.width; height: root.recordingActive ? 32 : 0; visible: root.recordingActive; radius: Theme.cornerRadius; color: mStop.containsMouse ? Theme.surfaceContainerHighest : "transparent"
                 Row { anchors.fill: parent; anchors.leftMargin: Theme.spacingXS; spacing: Theme.spacingXS
                     DankIcon { anchors.verticalCenter: parent.verticalCenter; name: "stop"; size: 16; color: Theme.error }
                     StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.t.stop; font.pixelSize: Theme.fontSizeSmall; color: Theme.error; font.weight: Font.Bold } }
-                MouseArea { id: mStop; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutColumn.closePopout(); root.stopRecording(); } }
+                MouseArea { id: mStop; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { popoutRoot.closePopout(); root.stopRecording(); } }
             }
         }
 
