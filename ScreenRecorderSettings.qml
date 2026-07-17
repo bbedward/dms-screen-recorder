@@ -35,13 +35,6 @@ PluginSettings {
     }
 
     ToggleSetting {
-        settingKey: "hideCursor"
-        label: "Hide Cursor"
-        description: "Exclude the mouse cursor from recordings"
-        defaultValue: false
-    }
-
-    ToggleSetting {
         settingKey: "recordAudio"
         label: "Record Audio"
         description: "Capture system/microphone audio"

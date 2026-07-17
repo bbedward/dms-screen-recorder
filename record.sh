@@ -1,13 +1,12 @@
 #!/bin/bash
 ACTION="$1"
-HIDE_CURSOR="$2"
-CODEC="$3"
-FRAMERATE="$4"
-QUALITY="$5"
-AUDIO="$6"
-FORMAT="$7"
-RESOLUTION="$8"
-SAVE_DIR="$9"
+CODEC="$2"
+FRAMERATE="$3"
+QUALITY="$4"
+AUDIO="$5"
+FORMAT="$6"
+RESOLUTION="$7"
+SAVE_DIR="$8"
 
 # Fallback
 [ -z "$SAVE_DIR" ] && SAVE_DIR="$HOME/Videos"
@@ -37,13 +36,13 @@ if [ "$ACTION" = "stop" ]; then
             rm -f "$MP4_FILE"
         fi
     fi
+    [ -f "$GIF_FLAG_FILE" ] && rm -f "$GIF_FLAG_FILE"
     exit 0
 fi
 
 # Build wf-recorder flags
 FLAGS=()
 
-[ "$HIDE_CURSOR" = "1" ] && FLAGS+=(--no-cursor)
 [ -n "$CODEC" ] && [ "$FORMAT" != "gif" ] && FLAGS+=(-c "$CODEC")
 [ -n "$FRAMERATE" ] && FLAGS+=(-r "$FRAMERATE")
 
@@ -73,11 +72,13 @@ if [ "$FORMAT" = "gif" ]; then
     MP4_FILE="$SAVE_DIR/recording_$(date +%Y%m%d_%H%M%S).mp4"
     FLAGS+=(-f "$MP4_FILE")
     echo "${MP4_FILE}|${FRAMERATE}|${RESOLUTION}" > "$GIF_FLAG_FILE"
-    wf-recorder "${FLAGS[@]}" &
-    echo "$MP4_FILE"
+    wf-recorder "${FLAGS[@]}"
+    REC_FILE="$MP4_FILE"
 else
     FILE="$SAVE_DIR/recording_$(date +%Y%m%d_%H%M%S).${FORMAT:-mp4}"
     FLAGS+=(-f "$FILE")
-    wf-recorder "${FLAGS[@]}" &
-    echo "$FILE"
+    wf-recorder "${FLAGS[@]}"
+    REC_FILE="$FILE"
 fi
+
+echo "$REC_FILE"
