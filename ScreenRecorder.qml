@@ -13,17 +13,19 @@ PluginComponent {
     readonly property string homeDir: Quickshell.env("HOME")
     property bool recordingActive: false
     property bool showSettings: false
-    property int langIndex: pluginData.langIndex !== undefined ? pluginData.langIndex : 0
+    // Indices are coerced with Number() so values written by the settings page
+    // (DMS SelectionSetting persists them as strings) and the popout (ints) match.
+    property int langIndex: pluginData.langIndex !== undefined ? Number(pluginData.langIndex) : 0
     property bool hideCursor: pluginData.hideCursor || false
     property bool recordAudio: pluginData.recordAudio || false
-    property int codecIndex: pluginData.codecIndex !== undefined ? pluginData.codecIndex : 0
-    property int framerateIndex: pluginData.framerateIndex !== undefined ? pluginData.framerateIndex : 0
+    property int codecIndex: pluginData.codecIndex !== undefined ? Number(pluginData.codecIndex) : 0
+    property int framerateIndex: pluginData.framerateIndex !== undefined ? Number(pluginData.framerateIndex) : 0
     property string customFps: pluginData.customFps || "60"
-    property int qualityIndex: pluginData.qualityIndex !== undefined ? pluginData.qualityIndex : 1
-    property int resolutionIndex: pluginData.resolutionIndex !== undefined ? pluginData.resolutionIndex : 0
+    property int qualityIndex: pluginData.qualityIndex !== undefined ? Number(pluginData.qualityIndex) : 1
+    property int resolutionIndex: pluginData.resolutionIndex !== undefined ? Number(pluginData.resolutionIndex) : 0
     property string customRes: pluginData.customRes || "1920x1080"
-    property int formatIndex: pluginData.formatIndex !== undefined ? pluginData.formatIndex : 0
-    property int savePathIndex: pluginData.savePathIndex !== undefined ? pluginData.savePathIndex : 0
+    property int formatIndex: pluginData.formatIndex !== undefined ? Number(pluginData.formatIndex) : 0
+    property int savePathIndex: pluginData.savePathIndex !== undefined ? Number(pluginData.savePathIndex) : 0
     property string customPath: pluginData.customPath || ""
     property bool zenityRunning: false
     property string pendingZenityType: ""
