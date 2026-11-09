@@ -11,41 +11,65 @@ Record screen or selected area using wf-recorder, with configurable codec, frame
 ## Features
 
 - Record full screen or selected area
-- Codec selection: libx264, h264_vaapi (Intel hardware), libx265
-- Framerate presets (24–240 fps) with custom input
-- Quality presets: low / medium / high (CRF-based)
-- Resolution presets (native, 4K, 2K, 1080p, 720p) with custom input
-- Format selection: mp4, mkv, webm, gif
+- Codec selection: libx264, h264_vaapi (Intel/AMD hardware), libx265
+- Framerate presets (24–240 fps) with custom input, capped to the output refresh rate
+- Quality presets: low / medium / high (CRF for CPU codecs, QP for VAAPI)
+- Resolution presets (native, 4K, 2K, 1080p, 720p) with custom input — treated as a ceiling, never upscaled
+- Format selection: mp4, mkv, webm, gif (WebM switches to VP9 + Opus automatically)
 - Save path presets (Videos, Desktop, Documents, Downloads) with custom directory picker
 - Audio recording toggle (PipeWire backend)
-- Hide cursor toggle
 - Chinese / English UI
 - All settings persist across sessions
 
 ## Requirements
 
 - wf-recorder
+- **slurp** — required for area recording (`pacman -S slurp`). Without it the plugin
+  falls back to `dms screenshot -g`; if neither is available area recording reports
+  an error instead of silently doing nothing.
 - zenity (for custom value input dialogs)
+- ffmpeg (GIF conversion and the "recording ended early" check)
 - A Wayland compositor supported by wf-recorder (niri, hyprland, sway, etc.)
+
+## Troubleshooting
+
+**Recording looks choppy / framerate is below the target.** wf-recorder encodes in
+realtime: if the encoder cannot keep up with the compositor, frames are dropped and
+the resulting file's timeline is shorter than the recording. CPU codecs (`libx264`,
+`libx265`) saturate quickly at 4K or above 60 fps — use `h264_vaapi` for those, or
+lower the framerate/resolution. When a recording finishes more than 10% short, the
+plugin sends a notification with the ratio it managed to keep.
+
+**Choosing a resolution does nothing.** Resolution is applied as a ceiling: a source
+smaller than the preset is never upscaled (a 1080p display recorded at "4K" stays
+1920×1080). Pick a preset smaller than the display to downscale.
+
+**Framerate above the display refresh rate.** Recording faster than the output only
+duplicates frames, so requests are capped to the current refresh rate and a
+notification says so.
 
 ## Installation
 
 From the DMS plugin browser (Settings → Plugins → Browse), or manually:
 
 ```bash
-git clone https://github.com/crowforkotlin/dms-screen-recorder ~/.config/DankMaterialShell/plugins/ScreenRecorder
+git clone https://github.com/crowforkotlin/dms-screen-recorder ~/.config/DankMaterialShell/plugins/screenRecorderX
 ```
 
 Then enable it in Settings → Plugins and add the widget to your bar layout in Settings → Bar.
+The directory name does not have to match — the widget resolves `record.sh` from the
+plugin's actual install directory.
 
 ## Keybinds (optional)
 
-Add the following to your niri config for quick access:
+The plugin exposes no IPC start/stop function, so call the script directly. For niri:
 
 ```kdl
-Mod+Alt+F { spawn "dms" "ipc" "call" "plugins" "screenRecorder" "start" "record-screen"; }
-Mod+Alt+G { spawn "dms" "ipc" "call" "plugins" "screenRecorder" "stop"; }
+Mod+Alt+F { spawn "bash" "~/.config/DankMaterialShell/plugins/screenRecorderX/record.sh" "record-screen" "libx264" "60" "medium" "0" "mp4" "native" "~/Videos"; }
+Mod+Alt+G { spawn "bash" "~/.config/DankMaterialShell/plugins/screenRecorderX/record.sh" "stop"; }
 ```
+
+Arguments are `<action> <codec> <fps> <quality> <audio 0|1> <format> <resolution> <save dir>`.
 
 ## License
 

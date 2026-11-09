@@ -44,7 +44,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "codecIndex"
         label: "Codec"
-        description: "libx264 (CPU · universal) · h264_vaapi (Intel HW · low CPU) · libx265 (H.265 · high compression)"
+        description: "libx264 (CPU · universal) · h264_vaapi (Intel/AMD HW · low CPU, best for 4K/high fps) · libx265 (H.265 · high compression)"
         options: [
             { label: "libx264", value: 0 },
             { label: "h264_vaapi", value: 1 },
@@ -56,7 +56,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "framerateIndex"
         label: "Framerate"
-        description: "Frames per second"
+        description: "Frames per second — capped to the output refresh rate"
         options: [
             { label: "24 fps", value: 0 },
             { label: "30 fps", value: 1 },
@@ -73,7 +73,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "qualityIndex"
         label: "Quality"
-        description: "Low (CRF 28 · small) · Medium (CRF 23 · balanced) · High (CRF 18 · high quality)"
+        description: "Low (CRF 28 / QP 35 · small) · Medium (CRF 23 / QP 25 · balanced) · High (CRF 18 / QP 15 · high quality)"
         options: [
             { label: "Low", value: 0 },
             { label: "Medium", value: 1 },
@@ -85,7 +85,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "resolutionIndex"
         label: "Resolution"
-        description: "Output resolution"
+        description: "Output resolution — a ceiling; a smaller source is never upscaled"
         options: [
             { label: "Native", value: 0 },
             { label: "4K (3840×2160)", value: 1 },
@@ -99,7 +99,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "formatIndex"
         label: "Format"
-        description: "Output container/format"
+        description: "Output container/format — WebM records as VP9 + Opus"
         options: [
             { label: "mp4", value: 0 },
             { label: "mkv", value: 1 },

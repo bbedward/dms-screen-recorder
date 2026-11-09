@@ -9,7 +9,12 @@ import qs.Widgets
 PluginComponent {
     id: root
     layerNamespacePlugin: "screen-recorder"
-    readonly property string scriptPath: Quickshell.env("HOME") + "/.config/DankMaterialShell/plugins/screenRecorderX/record.sh"
+    // Resolve from the plugin's real install directory so renamed/duplicated
+    // installs keep working; fall back to the default location.
+    readonly property string scriptPath: {
+        const dir = root.pluginService ? root.pluginService.getPluginPath(root.pluginId) : "";
+        return (dir ? dir : Quickshell.env("HOME") + "/.config/DankMaterialShell/plugins/screenRecorderX") + "/record.sh";
+    }
     readonly property string homeDir: Quickshell.env("HOME")
     property bool recordingActive: false
     property bool showSettings: false
@@ -50,7 +55,24 @@ PluginComponent {
     })[root.isZh ? "zh" : "en"]
 
     Timer { interval: 1500; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: { Proc.runCommand("recCheck", ["pgrep", "-x", "wf-recorder"], (output, exitCode) => { root.recordingActive = (exitCode === 0); }); }
+        onTriggered: root.refreshRecordingState()
+    }
+    Timer { id: startCheckTimer; interval: 700; onTriggered: root.refreshRecordingState() }
+    property bool pendingStart: false
+    property int pendingStartChecks: 0
+    function refreshRecordingState() {
+        Proc.runCommand("recCheck", ["bash", root.scriptPath, "status"], (output, exitCode) => {
+            const active = (exitCode === 0);
+            if (active && root.pendingStart) {
+                root.pendingStart = false;
+                ToastService.showInfo(root.t.toastScreen);
+            } else if (!active && root.pendingStart && ++root.pendingStartChecks >= 3) {
+                // Start failed (bad codec, unwritable path, missing slurp): the
+                // script reports the reason itself. Stop waiting on the toast.
+                root.pendingStart = false;
+            }
+            root.recordingActive = active;
+        });
     }
     function save(key, value) { if (root.pluginService) root.pluginService.savePluginData(root.pluginId, key, value); }
     function stopRecording() { Quickshell.execDetached(["bash", root.scriptPath, "stop"]); ToastService.showInfo(root.t.toastStop); }
@@ -67,7 +89,7 @@ PluginComponent {
         else if (type === "res") { Proc.runCommand("zenRes", ["zenity", "--entry", "--title", root.t.resTitle, "--text", root.t.resHint, "--entry-text", root.customRes], function(out, ec) { root.zenityRunning = false; if (ec === 0 && out.trim()) { root.customRes = out.trim(); root.resolutionIndex = -1; root.save("customRes", root.customRes); root.save("resolutionIndex", -1); } }); }
         else if (type === "path") { var sd = root.customPath || (root.homeDir + "/Videos"); Proc.runCommand("zenPath", ["zenity", "--file-selection", "--directory", "--title", root.t.pathTitle, "--filename=" + sd], function(out, ec) { root.zenityRunning = false; if (ec === 0 && out.trim()) { var newPath = out.trim().replace(/\/$/, ""); root.customPath = newPath; root.savePathIndex = -1; root.save("customPath", newPath); root.save("savePathIndex", -1); } }); }
     }
-    function startRecording(mode) { Quickshell.execDetached(["bash", root.scriptPath, mode, root.codecs[root.codecIndex], root.getEffectiveFps(), root.qualities[root.qualityIndex], root.recordAudio ? "1" : "0", root.formats[root.formatIndex], root.getEffectiveRes(), root.getEffectivePath()]); ToastService.showInfo(mode === "record-area" ? root.t.toastArea : root.t.toastScreen); }
+    function startRecording(mode) { root.pendingStart = true; root.pendingStartChecks = 0; startCheckTimer.restart(); Quickshell.execDetached(["bash", root.scriptPath, mode, root.codecs[root.codecIndex], root.getEffectiveFps(), root.qualities[root.qualityIndex], root.recordAudio ? "1" : "0", root.formats[root.formatIndex], root.getEffectiveRes(), root.getEffectivePath()]); if (mode === "record-area") ToastService.showInfo(root.t.toastArea); }
     function fpsLabel() { return (framerateIndex === -1) ? (customFps + " fps") : (framerates[framerateIndex] + " fps"); }
     function resLabel() { if (resolutionIndex === -1) return customRes; return isZh ? resolutionLabels_zh[resolutionIndex] : resolutionLabels_en[resolutionIndex]; }
     function pathLabel() { if (savePathIndex === -1) { var p = customPath; if (p.startsWith(homeDir)) p = "~" + p.slice(homeDir.length); return p; } return savePathLabels[savePathIndex]; }
